@@ -11,7 +11,8 @@ DSH inference. No extra provisioning: the existing `OPENCODE_GO_API_KEY` in
 One repo, three pieces:
 
 ```
-cordis.patch.yml    bundle patch: inserts the jev-mcp row at profile root
+index.js              Host plugin: publishes this package's own path (jevPaths)
+cordis.patch.yml      bundle patch: jev-paths row, then the jev-mcp MCP row
 server/jev_client.py  shared client (credential lookup, HTTP, validation)
 server/jev_mcp.py     MCP stdio server -> mcp__jev__decide / usage / models
 bin/jev               human CLI over the same client
@@ -39,14 +40,17 @@ which links the checkout — so edits here take effect without copying anything.
 | `mcp__jev__usage` | OpenCode Go 5-hour / weekly / monthly meters |
 | `mcp__jev__models` | decision models the plan includes, with prices and limits |
 
-The patch inserts one `@deepseek-ai/dsh-mcp-client` row at the **profile root**, so
-the tools reach every agent preset, not just one. The server reads its key from the
-credential store rather than the environment, because DSH scrubs ambient
-credentials from MCP servers.
+The patch inserts two rows at the **profile root**, so the tools reach every agent
+preset, not just one. The first, `jev-paths`, is this package's own Host plugin: it
+resolves `import.meta.url` and provides `{ packageDir, serverPath, python }` as the
+`jevPaths` service. The second is the `@deepseek-ai/dsh-mcp-client` row, which
+declares `inject: [jevPaths]` and takes its `command` and `args` from that service
+with `!!js`. Because the path is computed at mount time, the same patch works for a
+linked checkout or a packed install anywhere.
 
-The server path in `cordis.patch.yml` is absolute on purpose: a linked install
-keeps it valid. A bundle published to npm would need a Host plugin that spawns the
-server from its own package directory instead.
+The server reads its key from the credential store rather than the environment,
+because DSH scrubs ambient credentials from MCP servers. `JEV_PYTHON` overrides the
+interpreter if `python3` is not the right one on your platform.
 
 ## CLI
 
