@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Jev decision models",
+    "description": "Adds Jev, TypeSafe's System One decision model, as three always-available MCP tools: mcp__jev__decide (typed yes/no, multiple-choice and rubric answers about a state), mcp__jev__usage (OpenCode Go allowance) and mcp__jev__models. Use it for routing, triage, screening and judging where a calibrated probability beats generated text. Requests go to OpenCode Go and draw on its allowance; state is capped at 64k tokens, and choice questions need an escape-hatch option because the model force-fits input that matches no option.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,30 @@
+# Jev decision models (TypeSafe System One) as MCP tools.
+#
+# The server ships in this package at server/jev_mcp.py, beside the client it
+# shares with bin/jev. It reads the OpenCode Go key from the DSH credential store
+# itself, because DSH scrubs ambient credentials from MCP servers. Row id
+# `jev-mcp` targets the stdio client.
+#
+# The path below is absolute on purpose: install_bundle links this checkout into
+# the profile, so it stays valid for a linked install. A bundle published to npm
+# would need a Host plugin that spawns the server from its own package directory
+# instead.
+- insert:
+    - id: jev-mcp
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: jev
+        transport: stdio
+        command: /usr/bin/python3
+        args:
+          - /home/morket/build/code/projects/dsh-plugin-jev-mcp/server/jev_mcp.py
+        # A decision call answers several questions in one round trip, so one
+        # slow 64k-token state is the slowest case, not the typical one.
+        toolCallTimeoutMs: 180000
+        # Never let a broken decision server stop the harness from starting.
+        failOnStartupError: false
+        reconnect:
+          enabled: true
+          initialDelayMs: 2000
+          maxDelayMs: 10000
+          maxAttempts: 1000000

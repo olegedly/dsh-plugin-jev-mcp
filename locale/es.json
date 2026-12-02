@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Modelos de decisión Jev",
+    "description": "Conecta Jev, el modelo de decisión System One de TypeSafe, como tres herramientas MCP siempre disponibles: mcp__jev__decide, mcp__jev__usage y mcp__jev__models. Útil para enrutar, clasificar y evaluar cuando una probabilidad calibrada sirve mejor que el texto generado; las peticiones pasan por OpenCode Go y se descuentan de su cupo.",
+    "detail": "docs/DETAIL.md"
+  }
+}

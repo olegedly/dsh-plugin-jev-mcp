@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Jev-Entscheidungsmodelle",
+    "description": "Bindet Jev, das System-One-Entscheidungsmodell von TypeSafe, als drei stets verfügbare MCP-Werkzeuge ein: mcp__jev__decide, mcp__jev__usage und mcp__jev__models. Geeignet für Routing, Triage und Bewertung, wo eine kalibrierte Wahrscheinlichkeit besser passt als generierter Text; Anfragen laufen über OpenCode Go und werden dort abgerechnet.",
+    "detail": "docs/DETAIL.md"
+  }
+}

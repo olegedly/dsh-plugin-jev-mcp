@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 640 300" role="img" aria-label="A message enters a decision node, which returns a probability, one selected option, and a position on a rubric">
+  <g transform="translate(62,0)">
+    <!-- input state -->
+    <rect x="40" y="92" width="150" height="116" rx="12" fill="none" stroke="#7c8c9c" stroke-width="2.5"/>
+    <rect x="58" y="118" width="110" height="8" rx="4" fill="#b3c0cc"/>
+    <rect x="58" y="140" width="96" height="8" rx="4" fill="#b3c0cc"/>
+    <rect x="58" y="162" width="64" height="8" rx="4" fill="#b3c0cc"/>
+
+    <!-- into the decision node -->
+    <path d="M198 150H244" fill="none" stroke="#7c8c9c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M252 150 242 145.5v9Z" fill="#7c8c9c"/>
+
+    <!-- decision node -->
+    <path d="M300 120 330 150 300 180 270 150Z" fill="#0e7c72"/>
+
+    <!-- out to the three answer shapes -->
+    <path d="M332 146 366 82" fill="none" stroke="#7c8c9c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M374 78 364 80.5l4.5 8Z" fill="#7c8c9c"/>
+    <path d="M332 150H366" fill="none" stroke="#7c8c9c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M374 150 364 145.5v9Z" fill="#7c8c9c"/>
+    <path d="M332 154 366 218" fill="none" stroke="#7c8c9c" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M374 222 369.5 213l-9 1.5Z" fill="#7c8c9c"/>
+
+    <!-- answer 1: yes/no probability, gauge filled to 0.93 -->
+    <path d="M384 92A34 34 0 0 1 452 92" fill="none" stroke="#cfd8e0" stroke-width="7" stroke-linecap="round"/>
+    <path d="M384 92A34 34 0 0 1 451.2 84.6" fill="none" stroke="#0e7c72" stroke-width="7" stroke-linecap="round"/>
+
+    <!-- answer 2: one option chosen out of three -->
+    <circle cx="392" cy="150" r="11" fill="#c2701a"/>
+    <circle cx="428" cy="150" r="11" fill="none" stroke="#7c8c9c" stroke-width="2.5"/>
+    <circle cx="464" cy="150" r="11" fill="none" stroke="#7c8c9c" stroke-width="2.5"/>
+
+    <!-- answer 3: position on an ordered rubric, highest step chosen -->
+    <rect x="386" y="232" width="12" height="16" rx="3" fill="#b3c0cc"/>
+    <rect x="406" y="222" width="12" height="26" rx="3" fill="#b3c0cc"/>
+    <rect x="426" y="212" width="12" height="36" rx="3" fill="#b3c0cc"/>
+    <rect x="446" y="202" width="12" height="46" rx="3" fill="#c2701a"/>
+  </g>
+</svg>

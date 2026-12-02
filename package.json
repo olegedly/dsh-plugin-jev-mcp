@@ -1,0 +1,25 @@
+{
+  "name": "dsh-plugin-jev-mcp",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jev decision models (TypeSafe System One) as MCP tools over an OpenCode Go subscription.",
+  "exports": {
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "server",
+    "bin"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

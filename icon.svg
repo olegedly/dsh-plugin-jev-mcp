@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Jev decision model">
+  <!-- A decision node resolving one branch out of two. -->
+  <path d="M18 4.6 23.4 10.2 18 15.8 12.6 10.2Z" fill="#0e7c72"/>
+  <path d="M18 15.8V19.4" fill="none" stroke="#0e7c72" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M18 19.4 10.4 25.6" fill="none" stroke="#0e7c72" stroke-width="2.1" stroke-linecap="round"/>
+  <path d="M18 19.4 25.6 25.6" fill="none" stroke="#0e7c72" stroke-width="2.1" stroke-linecap="round"/>
+  <circle cx="10.4" cy="25.6" r="2.7" fill="#c2701a"/>
+</svg>

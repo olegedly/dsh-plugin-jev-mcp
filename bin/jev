@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""jev — talk to Jev (System One decision model) through an OpenCode Go subscription.
+
+Jev is not a chat model: you give it a `state` and typed questions, it returns
+typed answers (a yes-probability, a choice, or a score) with probabilities.
+
+  jev ask --state "site is down, nobody can log in"
+          --noul   is_urgent "Is this a business emergency?"
+          --choice team      "Which team should handle it?"
+                   --opt infra="Servers, downtime, deploys"
+                   --opt billing="Charges, invoices, refunds"
+          --score  severity  "How bad is it?" --rubric Minor Moderate Severe
+
+  jev usage                     # Go metering (5h / weekly / monthly)
+  jev models                    # decision models your Go plan includes
+  jev run request.json          # raw System One request body
+  jev selftest                  # end-to-end check of the wired-up setup
+
+For agents, prefer the MCP server (mcp__jev__*): this CLI is for humans and scripts.
+Exit codes: 0 ok, 1 request/API error, 2 usage error.
+"""
+
+import base64
+import json
+import os
+import sys
+
+# Resolve through symlinks so ~/.local/bin/jev can point at this file while the
+# shared client still lives in ../server beside it.
+_HERE = os.path.dirname(os.path.realpath(__file__))
+sys.path.insert(0, os.path.join(_HERE, os.pardir, "server"))
+
+import jev_client  # noqa: E402
+from jev_client import DEFAULT_MODEL, JevError  # noqa: E402
+
+
+class UsageError(Exception):
+    pass
+
+
+# ── building questions ───────────────────────────────────────────────────────
+def build_questions(args):
+    """Walk argv once, attaching instructions/criteria to the question that precedes them."""
+    questions, order, cur = {}, [], None
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--noul", "--choice", "--score"):
+            if i + 2 >= len(args):
+                raise UsageError(f"{a} needs an id and instructions")
+            qid, instr = args[i + 1], args[i + 2]
+            if qid in questions:
+                raise UsageError(f"duplicate question id: {qid}")
+            cur = {"type": a[2:], "instructions": instr}
+            questions[qid] = cur
+            order.append(qid)
+            i += 3
+            continue
+        if a == "--opt":
+            if cur is None or cur["type"] != "choice":
+                raise UsageError("--opt only applies to a --choice question")
+            if i + 1 >= len(args):
+                raise UsageError("--opt needs KEY=VALUE")
+            key, sep, value = args[i + 1].partition("=")
+            if not sep:
+                raise UsageError(f"--opt expects KEY=VALUE, got {args[i + 1][:60]!r}")
+            cur.setdefault("criteria", {})[key] = value
+            i += 2
+            continue
+        if a == "--rubric":
+            if cur is None or cur["type"] != "score":
+                raise UsageError("--rubric only applies to a --score question")
+            values, i = [], i + 1
+            while i < len(args) and not args[i].startswith("--"):
+                values.append(args[i])
+                i += 1
+            if len(values) < 2:
+                raise UsageError("--rubric needs at least two labels")
+            cur["criteria"] = values
+            continue
+        if a in ("--true", "--false"):
+            if cur is None or cur["type"] != "noul":
+                raise UsageError(f"{a} only applies to a --noul question")
+            if i + 1 >= len(args):
+                raise UsageError(f"{a} needs a description")
+            cur.setdefault("criteria", {})["true" if a == "--true" else "false"] = args[i + 1]
+            i += 2
+            continue
+        raise UsageError(f"unexpected argument: {a[:60]!r}")
+    if not questions:
+        raise UsageError("no questions given; add --noul / --choice / --score")
+    return questions
+
+
+# ── formatting ───────────────────────────────────────────────────────────────
+def fmt_answer(qid, qtype, ans):
+    if qtype == "noul":
+        p = ans.get("noul", 0.0)
+        return f"  {qid:<22} {'yes' if p >= 0.5 else 'no':<4} p(yes)={p:.3f}"
+    if qtype == "choice":
+        conf = ans.get("confidence")
+        probs = ans.get("probabilities") or {}
+        spread = "  ".join(f"{k}={v:.2f}" for k, v in probs.items())
+        head = f"  {qid:<22} {ans.get('choice')}"
+        if isinstance(conf, (int, float)):
+            head += f"  conf={conf:.2f}"
+        return head + (f"\n  {'':<22} {spread}" if spread else "")
+    score = ans.get("score")
+    conf = ans.get("confidence")
+    probs = ans.get("probabilities") or {}
+    legend = ans.get("legend") or {}
+    pos = f"score={score:.3f}" if isinstance(score, (int, float)) else f"score={score}"
+    head = f"  {qid:<22} {pos}"
+    if isinstance(conf, (int, float)):
+        head += f"  conf={conf:.2f}"
+    spread = "  ".join(f"{legend.get(k, k)}={v:.2f}" for k, v in probs.items())
+    return head + (f"\n  {'':<22} {spread}" if spread else "")
+
+
+def show(res, questions, as_json):
+    if as_json:
+        print(json.dumps(res, indent=2))
+        return
+    for qid, ans in (res.get("answers") or {}).items():
+        qtype = (questions.get(qid) or {}).get("type") or ans.get("type", "?")
+        print(fmt_answer(qid, qtype, ans))
+    u = res.get("usage") or {}
+    oc = u.get("opencode") or {}
+    bits = [f"{u.get('input_tokens', '?')} in / {u.get('output_tokens', '?')} out"]
+    if isinstance(oc.get("list_cost"), (int, float)):
+        bits.append(f"list ${oc['list_cost']:.6f}")
+    if isinstance(oc.get("allowance"), (int, float)):
+        bits.append(f"allowance ${oc['allowance']:.6f}")
+    if oc.get("billing_source"):
+        bits.append(oc["billing_source"])
+    print(f"\n  [{res.get('model', '?')}] " + " · ".join(bits))
+
+
+# ── commands ─────────────────────────────────────────────────────────────────
+ASK_FLAGS = ("--noul", "--choice", "--score", "--opt", "--rubric", "--true", "--false")
+
+
+def cmd_ask(argv):
+    state, image, qargs, as_json, model = None, None, [], False, DEFAULT_MODEL
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == "--state":
+            if i + 1 >= len(argv):
+                raise UsageError("--state needs a value")
+            state, i = argv[i + 1], i + 2
+        elif a == "--state-file":
+            if i + 1 >= len(argv):
+                raise UsageError("--state-file needs a path")
+            try:
+                with open(argv[i + 1], encoding="utf-8") as fh:
+                    state = fh.read()
+            except OSError as exc:
+                raise UsageError(f"cannot read {argv[i + 1]}: {exc.strerror}") from None
+            i += 2
+        elif a == "--image":
+            if i + 1 >= len(argv):
+                raise UsageError("--image needs a path")
+            image, i = argv[i + 1], i + 2
+        elif a == "--text":
+            if i + 1 >= len(argv):
+                raise UsageError("--text needs a value")
+            state, i = argv[i + 1], i + 2
+        elif a == "--model":
+            if i + 1 >= len(argv):
+                raise UsageError("--model needs a value")
+            model, i = argv[i + 1], i + 2
+        elif a == "--json":
+            as_json, i = True, i + 1
+        elif a in ASK_FLAGS:
+            qargs.append(a)
+            if a in ("--noul", "--choice", "--score"):
+                if i + 2 >= len(argv):
+                    raise UsageError(f"{a} needs an id and instructions")
+                qargs += [argv[i + 1], argv[i + 2]]
+                i += 3
+            elif a in ("--opt", "--true", "--false"):
+                if i + 1 >= len(argv):
+                    raise UsageError(f"{a} needs a value")
+                qargs.append(argv[i + 1])
+                i += 2
+            else:  # --rubric: one or more labels
+                i += 1
+                while i < len(argv) and not argv[i].startswith("--"):
+                    qargs.append(argv[i])
+                    i += 1
+        else:
+            raise UsageError(f"unexpected argument: {a[:60]!r}")
+
+    questions = build_questions(qargs)
+    if image:
+        ext = os.path.splitext(image)[1].lower().lstrip(".")
+        mime = "jpeg" if ext in ("jpg", "jpeg") else "png"
+        try:
+            with open(image, "rb") as fh:
+                b64 = base64.b64encode(fh.read()).decode()
+        except OSError as exc:
+            raise UsageError(f"cannot read {image}: {exc.strerror}") from None
+        state = [
+            {"type": "text", "text": state or "Evaluate this image."},
+            {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{b64}"}},
+        ]
+    if state is None:
+        raise UsageError("--state (or --state-file / --image) is required")
+    show(jev_client.decide(state, questions, model=model), questions, as_json)
+
+
+def cmd_run(argv):
+    if not argv:
+        raise UsageError("run needs a JSON file (or - for stdin)")
+    if argv[0] == "-":
+        raw = sys.stdin.read()
+    else:
+        try:
+            with open(argv[0], encoding="utf-8") as fh:
+                raw = fh.read()
+        except OSError as exc:
+            raise UsageError(f"cannot read {argv[0]}: {exc.strerror}") from None
+    try:
+        body = json.loads(raw)
+    except ValueError as exc:
+        raise UsageError(f"not valid JSON: {exc}") from None
+    body.setdefault("model", DEFAULT_MODEL)
+    questions = body.get("questions", {})
+    res = jev_client.request("/systemone/v1/systemone", body)
+    show(res, questions, "--json" in argv)
+
+
+def cmd_usage(argv):
+    meters = jev_client.usage()
+    if "--json" in argv:
+        print(json.dumps(meters, indent=2))
+        return
+    print("  OpenCode Go usage")
+    for name in ("rolling", "weekly", "monthly"):
+        m = meters.get(name)
+        if not m:
+            continue
+        label = {"rolling": "5-hour", "weekly": "week  ", "monthly": "month "}[name]
+        pct = m.get("percent", 0)
+        bar = "█" * (pct // 5) + "░" * (20 - pct // 5)
+        print(f"  {label} {bar} {pct:>3}%  {m.get('status'):<12} resets {m.get('resetsAt')}")
+
+
+def cmd_models(argv):
+    rows = jev_client.decision_models()
+    if "--json" in argv:
+        print(json.dumps(rows, indent=2))
+        return
+    for r in rows:
+        print(
+            f"  {r['id']:<22} ${r['input_price_per_million']}/M in  "
+            f"ctx={r['context_limit']}  go-limit=${r['go_monthly_limit_usd']}"
+        )
+
+
+def cmd_selftest(argv):
+    """Prove the key, the endpoint, and all three question types work."""
+    ok = True
+    try:
+        rows = jev_client.decision_models()
+        ids = ", ".join(r["id"] for r in rows)
+        print(f"  models endpoint .... ok ({len(rows)} decision models: {ids})")
+    except JevError as exc:
+        print(f"  models endpoint .... FAIL ({exc})")
+        ok = False
+    body = {
+        "model": DEFAULT_MODEL,
+        "state": "My card was charged twice and I need a refund today.",
+        "questions": {
+            "urgent": {"type": "noul", "instructions": "Is this urgent?"},
+            "team": {
+                "type": "choice",
+                "instructions": "Which team?",
+                "criteria": {"billing": "Charges or refunds", "shipping": "Deliveries"},
+            },
+            "anger": {
+                "type": "score",
+                "instructions": "How angry?",
+                "criteria": ["Calm", "Annoyed", "Furious"],
+            },
+        },
+    }
+    try:
+        res = jev_client.decide(body["state"], body["questions"])
+        print(f"  decision request ... ok (model={res.get('model')})")
+        show(res, body["questions"], False)
+    except JevError as exc:
+        print(f"  decision request ... FAIL ({exc})")
+        ok = False
+    sys.exit(0 if ok else 1)
+
+
+COMMANDS = {
+    "ask": cmd_ask,
+    "run": cmd_run,
+    "usage": cmd_usage,
+    "models": cmd_models,
+    "selftest": cmd_selftest,
+}
+
+
+def main():
+    argv = sys.argv[1:]
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        sys.exit(0)
+    cmd = COMMANDS.get(argv[0])
+    if not cmd:
+        print(__doc__.strip(), file=sys.stderr)
+        sys.exit(f"jev: unknown command {argv[0]!r}")
+    try:
+        cmd(argv[1:])
+    except UsageError as exc:
+        sys.exit(f"jev: {exc}")
+    except JevError as exc:
+        sys.exit(f"jev: {exc}")
+
+
+if __name__ == "__main__":
+    main()

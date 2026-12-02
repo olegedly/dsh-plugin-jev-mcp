@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Modèles de décision Jev",
+    "description": "Expose Jev, le modèle de décision System One de TypeSafe, sous forme de trois outils MCP toujours disponibles : mcp__jev__decide, mcp__jev__usage et mcp__jev__models. Utile pour router, trier et évaluer lorsqu'une probabilité calibrée sert mieux qu'un texte généré ; les requêtes passent par OpenCode Go et sont décomptées de son quota.",
+    "detail": "docs/DETAIL.md"
+  }
+}

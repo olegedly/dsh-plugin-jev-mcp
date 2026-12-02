@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Jev 意思決定モデル",
+    "description": "TypeSafe の System One 意思決定モデル Jev を、常時利用可能な 3 つの MCP ツール（mcp__jev__decide、mcp__jev__usage、mcp__jev__models）として接続します。生成テキストより較正された確率のほうが適する振り分け・選別・評価に向き、リクエストは OpenCode Go を経由してその利用枠から消費されます。",
+    "detail": "docs/DETAIL.md"
+  }
+}
